@@ -36,6 +36,7 @@ typedef struct {
 
 // ─── Utility Functions (implement in object.c) ─────────────────────────────
 
+
 // Convert a binary hash to a 64-character hex string (+ null terminator).
 // hex_out must be at least HASH_HEX_SIZE + 1 bytes.
 void hash_to_hex(const ObjectID *id, char *hex_out);
@@ -43,6 +44,10 @@ void hash_to_hex(const ObjectID *id, char *hex_out);
 // Convert a 64-character hex string to a binary hash.
 // Returns 0 on success, -1 if hex contains invalid characters.
 int hex_to_hash(const char *hex, ObjectID *id_out);
+
+// ─── Object Store Functions (implement in object.c) ───
+int object_write(ObjectType type, const void *data, size_t len, ObjectID *id_out);
+int object_read(const ObjectID *id, ObjectType *type_out, void **data_out, size_t *len_out);
 
 // ─── Author Configuration ───────────────────────────────────────────────────
 // PES-VCS reads the author name from the environment variable PES_AUTHOR.
