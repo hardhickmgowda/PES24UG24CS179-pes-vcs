@@ -20,7 +20,7 @@
 
 ### ✅ All Tests Passing
 
-![Phase 1 test_objects output](assets/phase1_test_objects.png)
+<img width="940" height="250" alt="image" src="https://github.com/user-attachments/assets/f3e1e75f-a09d-409a-9d77-dd7fb4a80517" />
 
 ```
 PASS: blob storage
@@ -32,7 +32,8 @@ All Phase 1 tests passed.
 
 ### 📁 Sharded Object Directory Structure
 
-![Phase 1 find .pes/objects](assets/phase1_find_objects.png)
+
+<img width="940" height="108" alt="image" src="https://github.com/user-attachments/assets/dda0b68c-2e46-47af-834e-4cbc244b8568" />
 
 Objects are stored in a **2-character sharded** directory structure (like Git), where the first 2 hex characters of the hash form the directory name and the remaining 38 form the filename.
 
@@ -41,8 +42,8 @@ Objects are stored in a **2-character sharded** directory structure (like Git), 
 ## Phase 2 — Tree Objects
 
 ### ✅ All Tests Passing
+<img width="940" height="146" alt="image" src="https://github.com/user-attachments/assets/47a5bbdd-04ec-4c25-b3ee-e4cc1fc7e782" />
 
-![Phase 2 test_tree output](assets/phase2_test_tree.png)
 
 ```
 Serialized tree: 139 bytes
@@ -54,7 +55,8 @@ All Phase 2 tests passed.
 
 ### 🔬 Raw Tree Object — xxd dump (first 20 lines)
 
-![Phase 2 xxd of tree object](assets/phase2_xxd.png)
+<img width="940" height="59" alt="image" src="https://github.com/user-attachments/assets/09e13879-4775-413c-9b2a-662d7c70e63c" />
+
 
 Tree objects are binary-serialized with mode, filename, and raw SHA-1 hash for each entry, consistent with Git's internal format.
 
@@ -64,11 +66,13 @@ Tree objects are binary-serialized with mode, filename, and raw SHA-1 hash for e
 
 ### `pes init` → `pes add` → `pes status` Sequence
 
-![Phase 3 pes status output](assets/phase3_status.png)
+<img width="940" height="630" alt="image" src="https://github.com/user-attachments/assets/a92bd362-9df5-4c05-a7d7-368e8841160a" />
+
 
 ### 📄 Index File Format
 
-![Phase 3 cat .pes/index](assets/phase3_index.png)
+<img width="940" height="96" alt="image" src="https://github.com/user-attachments/assets/3ef98ba1-fa29-43ea-84aa-e9eb90e2ffdb" />
+
 
 Each index entry stores: `mode  sha1_hash  mtime  size  filename`
 
@@ -78,17 +82,21 @@ Each index entry stores: `mode  sha1_hash  mtime  size  filename`
 
 ### 📜 Three-Commit History
 
-![Phase 4 pes log output part 1](assets/phase4_log.png)
+<img width="940" height="665" alt="image" src="https://github.com/user-attachments/assets/a0a7286f-9bfa-4163-a6c6-f15b2f30f04c" />
 
-![Phase 4 pes log output part 2](assets/phase4_log2.png)
+
+<img width="940" height="634" alt="image" src="https://github.com/user-attachments/assets/81982766-2b15-42e1-9514-0d0902e11101" />
+
 
 ### 📂 Object Store Growth
 
-![Phase 4 find .pes -type f | sort](assets/phase4_find.png)
+<img width="922" height="283" alt="image" src="https://github.com/user-attachments/assets/66a782f9-7ed7-42b7-8e2d-628eaceaef54" />
+
 
 ### 🔗 HEAD & Branch Reference
 
-![Phase 4 cat HEAD and refs/heads/main](assets/phase4_refs.png)
+<img width="940" height="95" alt="image" src="https://github.com/user-attachments/assets/be2a2a0c-1c69-4850-8bc7-59c3223c8c9e" />
+
 
 ```
 $ cat .pes/refs/heads/main
@@ -232,4 +240,4 @@ make test_tree && ./test_tree
 
 ---
 
-*Built as part of the OS Orange Problem series — PES University, 2024*
+
