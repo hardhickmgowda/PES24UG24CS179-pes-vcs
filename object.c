@@ -1,6 +1,7 @@
 // object.c — Content-addressable object store
 
 #include "pes.h"
+#include "util.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -83,64 +84,24 @@ int object_write(ObjectType type, const void *data, size_t len, ObjectID *id_out
         return 0;
     }
 
-    // 5. Prepare directories
+    // 5. Ensure the sharded directory hierarchy exists.
     char hex[HASH_HEX_SIZE + 1];
     hash_to_hex(id_out, hex);
 
     char shard_dir[512];
     snprintf(shard_dir, sizeof(shard_dir), "%s/%.2s", OBJECTS_DIR, hex);
 
-    // 🔥 FIX: ensure all dirs exist
     mkdir(".pes", 0755);
     mkdir(OBJECTS_DIR, 0755);
     mkdir(shard_dir, 0755);
 
-    // 6. Paths
+    // 6. Write the object atomically.
     char final_path[512];
     object_path(id_out, final_path, sizeof(final_path));
 
-    char tmp_path[512];
-    snprintf(tmp_path, sizeof(tmp_path), "%s/%.2s/.tmp_XXXXXX", OBJECTS_DIR, hex);
-
-    int fd = mkstemp(tmp_path);
-    if (fd < 0) {
-        perror("mkstemp failed");
-        free(full);
-        return -1;
-    }
-
-    // 7. Write
-    ssize_t written = write(fd, full, full_len);
+    int rc = atomic_write_file(final_path, full, full_len);
     free(full);
-
-    if (written < 0 || (size_t)written != full_len) {
-        close(fd);
-        unlink(tmp_path);
-        return -1;
-    }
-
-    // 8. Flush
-    if (fsync(fd) < 0) {
-        close(fd);
-        unlink(tmp_path);
-        return -1;
-    }
-    close(fd);
-
-    // 9. Rename
-    if (rename(tmp_path, final_path) < 0) {
-        unlink(tmp_path);
-        return -1;
-    }
-
-    // 10. Sync dir
-    int dir_fd = open(shard_dir, O_RDONLY);
-    if (dir_fd >= 0) {
-        fsync(dir_fd);
-        close(dir_fd);
-    }
-
-    return 0;
+    return rc;
 }
 
 // ─────────────────────────────────────────────────────────
@@ -149,30 +110,9 @@ int object_read(const ObjectID *id, ObjectType *type_out, void **data_out, size_
     char path[512];
     object_path(id, path, sizeof(path));
 
-    FILE *f = fopen(path, "rb");
-    if (!f) return -1;
-
-    fseek(f, 0, SEEK_END);
-    long file_size = ftell(f);
-    fseek(f, 0, SEEK_SET);
-
-    if (file_size < 0) {
-        fclose(f);
-        return -1;
-    }
-
-    uint8_t *raw = malloc(file_size);
-    if (!raw) {
-        fclose(f);
-        return -1;
-    }
-
-    if (fread(raw, 1, file_size, f) != (size_t)file_size) {
-        fclose(f);
-        free(raw);
-        return -1;
-    }
-    fclose(f);
+    uint8_t *raw;
+    size_t file_size;
+    if (read_file(path, (void **)&raw, &file_size) != 0) return -1;
 
     // Verify hash
     ObjectID computed;

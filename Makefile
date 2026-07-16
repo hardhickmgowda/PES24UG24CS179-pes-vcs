@@ -4,7 +4,7 @@ LDFLAGS = -lcrypto
 
 # ─── Main binary ─────────────────────────────────────────────────────────────
 
-SRCS = object.c tree.c index.c commit.c pes.c
+SRCS = util.c object.c tree.c index.c commit.c pes.c
 OBJS = $(SRCS:.c=.o)
 
 pes: $(OBJS)
@@ -15,10 +15,10 @@ pes: $(OBJS)
 
 # ─── Test binaries ───────────────────────────────────────────────────────────
 
-test_objects: test_objects.o object.o
+test_objects: test_objects.o object.o util.o
 	$(CC) -o $@ $^ $(LDFLAGS)
 
-test_tree: test_tree.o object.o tree.o index.o
+test_tree: test_tree.o object.o tree.o index.o util.o
 	$(CC) -o $@ $^ $(LDFLAGS)
 
 # ─── Convenience targets ────────────────────────────────────────────────────

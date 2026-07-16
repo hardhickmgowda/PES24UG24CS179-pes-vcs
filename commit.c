@@ -17,6 +17,7 @@
 #include "commit.h"
 #include "index.h"
 #include "tree.h"
+#include "util.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -125,19 +126,41 @@ int commit_walk(commit_walk_fn callback, void *ctx) {
     return 0;
 }
 
-// Read the current HEAD commit hash.
-int head_read(ObjectID *id_out) {
+// Read .pes/HEAD and resolve which file the branch pointer lives in.
+//
+// The first (newline-stripped) line of HEAD is copied into `line_out`.
+// If HEAD is symbolic ("ref: refs/heads/main"), `ref_path_out` receives the
+// path to that ref file (e.g. ".pes/refs/heads/main") and *is_symbolic is 1.
+// For a detached HEAD (a raw hash), *is_symbolic is 0.
+// Returns 0 on success, -1 if HEAD cannot be read.
+static int head_resolve(char *line_out, size_t line_size,
+                        char *ref_path_out, size_t ref_size,
+                        int *is_symbolic) {
     FILE *f = fopen(HEAD_FILE, "r");
     if (!f) return -1;
-    char line[512];
-    if (!fgets(line, sizeof(line), f)) { fclose(f); return -1; }
+    if (!fgets(line_out, (int)line_size, f)) { fclose(f); return -1; }
     fclose(f);
-    line[strcspn(line, "\r\n")] = '\0'; // strip newline
+    line_out[strcspn(line_out, "\r\n")] = '\0';
 
+    if (strncmp(line_out, "ref: ", 5) == 0) {
+        snprintf(ref_path_out, ref_size, "%s/%s", PES_DIR, line_out + 5);
+        *is_symbolic = 1;
+    } else {
+        *is_symbolic = 0;
+    }
+    return 0;
+}
+
+// Read the current HEAD commit hash.
+int head_read(ObjectID *id_out) {
+    char line[512];
     char ref_path[512];
-    if (strncmp(line, "ref: ", 5) == 0) {
-        snprintf(ref_path, sizeof(ref_path), "%s/%s", PES_DIR, line + 5);
-        f = fopen(ref_path, "r");
+    int is_symbolic;
+    if (head_resolve(line, sizeof(line), ref_path, sizeof(ref_path), &is_symbolic) != 0)
+        return -1;
+
+    if (is_symbolic) {
+        FILE *f = fopen(ref_path, "r");
         if (!f) return -1; // Branch exists but has no commits yet
         if (!fgets(line, sizeof(line), f)) { fclose(f); return -1; }
         fclose(f);
@@ -148,35 +171,21 @@ int head_read(ObjectID *id_out) {
 
 // Update the current branch ref to point to a new commit atomically.
 int head_update(const ObjectID *new_commit) {
-    FILE *f = fopen(HEAD_FILE, "r");
-    if (!f) return -1;
     char line[512];
-    if (!fgets(line, sizeof(line), f)) { fclose(f); return -1; }
-    fclose(f);
-    line[strcspn(line, "\r\n")] = '\0';
+    char ref_path[512];
+    int is_symbolic;
+    if (head_resolve(line, sizeof(line), ref_path, sizeof(ref_path), &is_symbolic) != 0)
+        return -1;
 
-    char target_path[520];
-    if (strncmp(line, "ref: ", 5) == 0) {
-        snprintf(target_path, sizeof(target_path), "%s/%s", PES_DIR, line + 5);
-    } else {
-        snprintf(target_path, sizeof(target_path), "%s", HEAD_FILE); // Detached HEAD
-    }
+    const char *target_path = is_symbolic ? ref_path : HEAD_FILE; // else: detached HEAD
 
-    char tmp_path[528];
-    snprintf(tmp_path, sizeof(tmp_path), "%s.tmp", target_path);
-   
-    f = fopen(tmp_path, "w");
-    if (!f) return -1;
-   
     char hex[HASH_HEX_SIZE + 1];
     hash_to_hex(new_commit, hex);
-    fprintf(f, "%s\n", hex);
-   
-    fflush(f);
-    fsync(fileno(f));
-    fclose(f);
-   
-    return rename(tmp_path, target_path);
+
+    char buf[HASH_HEX_SIZE + 2];
+    int n = snprintf(buf, sizeof(buf), "%s\n", hex);
+
+    return atomic_write_file(target_path, buf, (size_t)n);
 }
 
 // ─── TODO: Implement these ───────────────────────────────────────────────────

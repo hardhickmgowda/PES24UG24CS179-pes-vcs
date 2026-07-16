@@ -10,6 +10,7 @@
 
 #include "pes.h"
 #include "index.h"
+#include "util.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -157,13 +158,12 @@ int index_save(const Index *index) {
     qsort(sorted->entries, (size_t)sorted->count, sizeof(IndexEntry),
           compare_index_entries);
 
-    /* Write to a temp file then atomically rename over the real index. */
-    char tmp[512];
-    snprintf(tmp, sizeof(tmp), "%s.tmp", INDEX_FILE);
-
-    FILE *f = fopen(tmp, "w");
+    /* Render the index text into an in-memory buffer. */
+    char *buf = NULL;
+    size_t buf_len = 0;
+    FILE *f = open_memstream(&buf, &buf_len);
     if (!f) {
-        perror("fopen");
+        perror("open_memstream");
         free(sorted);
         return -1;
     }
@@ -178,47 +178,39 @@ int index_save(const Index *index) {
                     (unsigned long long)e->size,
                     e->path) < 0) {
             fclose(f);
+            free(buf);
             free(sorted);
             return -1;
         }
     }
 
-    fflush(f);
-    fsync(fileno(f));
-    fclose(f);
+    if (fclose(f) != 0) {
+        free(buf);
+        free(sorted);
+        return -1;
+    }
     free(sorted);
 
-    return rename(tmp, INDEX_FILE);
+    /* Atomically replace the on-disk index. */
+    int rc = atomic_write_file(INDEX_FILE, buf, buf_len);
+    free(buf);
+    return rc;
 }
 
 int index_add(Index *index, const char *path) {
     if (!index || !path) return -1;
 
     /* 1. Read file contents. */
-    FILE *f = fopen(path, "rb");
-    if (!f) {
+    void *contents;
+    size_t file_size;
+    if (read_file(path, &contents, &file_size) != 0) {
         fprintf(stderr, "error: cannot open '%s': %s\n", path, strerror(errno));
         return -1;
     }
-    fseek(f, 0, SEEK_END);
-    long file_size = ftell(f);
-    rewind(f);
-
-    if (file_size < 0) { fclose(f); return -1; }
-
-    size_t alloc_size = (file_size > 0) ? (size_t)file_size : 1;
-    void *contents = malloc(alloc_size);
-    if (!contents) { fclose(f); return -1; }
-
-    if (file_size > 0 &&
-        fread(contents, 1, (size_t)file_size, f) != (size_t)file_size) {
-        fclose(f); free(contents); return -1;
-    }
-    fclose(f);
 
     /* 2. Store as a blob object. */
     ObjectID hash;
-    if (object_write(OBJ_BLOB, contents, (size_t)file_size, &hash) < 0) {
+    if (object_write(OBJ_BLOB, contents, file_size, &hash) < 0) {
         fprintf(stderr, "error: object_write failed for '%s'\n", path);
         free(contents);
         return -1;
@@ -232,10 +224,7 @@ int index_add(Index *index, const char *path) {
         return -1;
     }
 
-    uint32_t mode;
-    if (S_ISDIR(st.st_mode))       mode = 0040000;
-    else if (st.st_mode & S_IXUSR) mode = 0100755;
-    else                           mode = 0100644;
+    uint32_t mode = mode_from_stat(&st);
 
     /* 4. Update existing entry or append a new one. */
     IndexEntry *entry = index_find(index, path);
