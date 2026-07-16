@@ -40,14 +40,18 @@ int commit_parse(const void *data, size_t len, Commit *commit_out) {
     // "tree <hex>\n"
     if (sscanf(p, "tree %64s\n", hex) != 1) return -1;
     if (hex_to_hash(hex, &commit_out->tree) != 0) return -1;
-    p = strchr(p, '\n') + 1;
+    p = strchr(p, '\n');
+    if (!p) return -1;
+    p++;
 
     // optional "parent <hex>\n"
     if (strncmp(p, "parent ", 7) == 0) {
         if (sscanf(p, "parent %64s\n", hex) != 1) return -1;
         if (hex_to_hash(hex, &commit_out->parent) != 0) return -1;
         commit_out->has_parent = 1;
-        p = strchr(p, '\n') + 1;
+        p = strchr(p, '\n');
+        if (!p) return -1;
+        p++;
     } else {
         commit_out->has_parent = 0;
     }
@@ -63,9 +67,11 @@ int commit_parse(const void *data, size_t len, Commit *commit_out) {
     *last_space = '\0';
     snprintf(commit_out->author, sizeof(commit_out->author), "%s", author_buf);
     commit_out->timestamp = ts;
-    p = strchr(p, '\n') + 1;  // skip author line
-    p = strchr(p, '\n') + 1;  // skip committer line
-    p = strchr(p, '\n') + 1;  // skip blank line
+    for (int skip = 0; skip < 3; skip++) {  // author, committer, blank lines
+        p = strchr(p, '\n');
+        if (!p) return -1;
+        p++;
+    }
 
     snprintf(commit_out->message, sizeof(commit_out->message), "%s", p);
     return 0;
@@ -170,10 +176,13 @@ int head_update(const ObjectID *new_commit) {
    
     char hex[HASH_HEX_SIZE + 1];
     hash_to_hex(new_commit, hex);
-    fprintf(f, "%s\n", hex);
-   
-    fflush(f);
-    fsync(fileno(f));
+    if (fprintf(f, "%s\n", hex) < 0 ||
+        fflush(f) != 0 || fsync(fileno(f)) != 0) {
+        perror("head_update: write");
+        fclose(f);
+        unlink(tmp_path);
+        return -1;
+    }
     fclose(f);
    
     return rename(tmp_path, target_path);

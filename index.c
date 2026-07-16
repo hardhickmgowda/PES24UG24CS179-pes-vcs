@@ -92,7 +92,7 @@ int index_status(const Index *index) {
             }
             if (!is_tracked) {
                 struct stat st;
-                stat(ent->d_name, &st);
+                if (stat(ent->d_name, &st) != 0) continue;
                 if (S_ISREG(st.st_mode)) {
                     printf("  untracked:  %s\n", ent->d_name);
                     untracked_count++;
@@ -183,8 +183,12 @@ int index_save(const Index *index) {
         }
     }
 
-    fflush(f);
-    fsync(fileno(f));
+    if (fflush(f) != 0 || fsync(fileno(f)) != 0) {
+        perror("index_save: flush");
+        fclose(f);
+        free(sorted);
+        return -1;
+    }
     fclose(f);
     free(sorted);
 
