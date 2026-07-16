@@ -28,13 +28,22 @@ int hex_to_hash(const char *hex, ObjectID *id_out) {
     return 0;
 }
 
-void compute_hash(const void *data, size_t len, ObjectID *id_out) {
+int compute_hash(const void *data, size_t len, ObjectID *id_out) {
     unsigned int hash_len;
     EVP_MD_CTX *ctx = EVP_MD_CTX_new();
-    EVP_DigestInit_ex(ctx, EVP_sha256(), NULL);
-    EVP_DigestUpdate(ctx, data, len);
-    EVP_DigestFinal_ex(ctx, id_out->hash, &hash_len);
+    if (!ctx) {
+        fprintf(stderr, "error: EVP_MD_CTX_new failed\n");
+        return -1;
+    }
+    if (EVP_DigestInit_ex(ctx, EVP_sha256(), NULL) != 1 ||
+        EVP_DigestUpdate(ctx, data, len) != 1 ||
+        EVP_DigestFinal_ex(ctx, id_out->hash, &hash_len) != 1) {
+        fprintf(stderr, "error: SHA-256 digest computation failed\n");
+        EVP_MD_CTX_free(ctx);
+        return -1;
+    }
     EVP_MD_CTX_free(ctx);
+    return 0;
 }
 
 void object_path(const ObjectID *id, char *path_out, size_t path_size) {
@@ -75,7 +84,10 @@ int object_write(ObjectType type, const void *data, size_t len, ObjectID *id_out
     memcpy(full + header_len + 1, data, len);
 
     // 3. Hash
-    compute_hash(full, full_len, id_out);
+    if (compute_hash(full, full_len, id_out) != 0) {
+        free(full);
+        return -1;
+    }
 
     // 4. Dedup
     if (object_exists(id_out)) {
@@ -152,11 +164,16 @@ int object_read(const ObjectID *id, ObjectType *type_out, void **data_out, size_
     FILE *f = fopen(path, "rb");
     if (!f) return -1;
 
-    fseek(f, 0, SEEK_END);
+    if (fseek(f, 0, SEEK_END) != 0) {
+        fclose(f);
+        return -1;
+    }
     long file_size = ftell(f);
-    fseek(f, 0, SEEK_SET);
-
     if (file_size < 0) {
+        fclose(f);
+        return -1;
+    }
+    if (fseek(f, 0, SEEK_SET) != 0) {
         fclose(f);
         return -1;
     }
@@ -176,7 +193,10 @@ int object_read(const ObjectID *id, ObjectType *type_out, void **data_out, size_
 
     // Verify hash
     ObjectID computed;
-    compute_hash(raw, file_size, &computed);
+    if (compute_hash(raw, file_size, &computed) != 0) {
+        free(raw);
+        return -1;
+    }
 
     if (memcmp(computed.hash, id->hash, HASH_SIZE) != 0) {
         free(raw);
