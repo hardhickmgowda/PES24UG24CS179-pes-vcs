@@ -78,7 +78,11 @@ static int compare_tree_entries(const void *a, const void *b) {
 }
 
 int tree_serialize(const Tree *tree, void **data_out, size_t *len_out) {
-    size_t max_size = tree->count * 296;
+    // Per entry, worst case: mode (up to 11 octal digits for a 32-bit value)
+    // + ' ' + name (sizeof name) + '\0' + raw hash.
+    size_t per_entry = 11 + 1 + sizeof(((TreeEntry *)0)->name) + 1 + HASH_SIZE;
+    size_t max_size = (size_t)tree->count * per_entry;
+    if (max_size == 0) max_size = 1;
     uint8_t *buffer = malloc(max_size);
     if (!buffer) return -1;
 
@@ -89,8 +93,13 @@ int tree_serialize(const Tree *tree, void **data_out, size_t *len_out) {
     for (int i = 0; i < sorted_tree.count; i++) {
         const TreeEntry *entry = &sorted_tree.entries[i];
 
-        int written = sprintf((char *)buffer + offset, "%o %s", entry->mode, entry->name);
-        offset += written + 1;
+        int written = snprintf((char *)buffer + offset, max_size - offset,
+                               "%o %s", entry->mode, entry->name);
+        if (written < 0 || (size_t)written >= max_size - offset) {
+            free(buffer);
+            return -1;
+        }
+        offset += (size_t)written + 1;
 
         memcpy(buffer + offset, entry->hash.hash, HASH_SIZE);
         offset += HASH_SIZE;
@@ -133,6 +142,7 @@ static int write_tree_level(IndexEntry **entries, int count, int depth, ObjectID
 
         if (!slash) {
             // Direct file entry — add it straight to the tree
+            if (tree.count >= MAX_TREE_ENTRIES) return -1;
             TreeEntry *te = &tree.entries[tree.count++];
             te->mode = entries[i]->mode;
             strncpy(te->name, rel, sizeof(te->name) - 1);
@@ -170,6 +180,7 @@ static int write_tree_level(IndexEntry **entries, int count, int depth, ObjectID
                 return -1;
 
             // Add a directory entry pointing to the subtree object
+            if (tree.count >= MAX_TREE_ENTRIES) return -1;
             TreeEntry *te = &tree.entries[tree.count++];
             te->mode = MODE_DIR;
             strncpy(te->name, dir_name, sizeof(te->name) - 1);
